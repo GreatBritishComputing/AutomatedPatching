@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GBC patch orchestration</title>
+<link rel="icon" href="data:,">
+<style>
+:root{--bg:#070b12;--card:rgba(22,30,43,.72);--line:rgba(120,150,190,.18);--tx:#e8eef7;--mu:#8696ab;--ok:#34d399;--warn:#fbbf24;--bad:#f87171;--acc:#60a5fa;--vio:#a78bfa;--glow:#60a5fa;--okbg:rgba(52,211,153,.10);--warnbg:rgba(251,191,36,.10);--badbg:rgba(248,113,113,.11);--infobg:rgba(96,165,250,.11)}
+body.st-Done,body.st-Idle{--glow:#34d399}body.st-Hold,body.st-Blocked,body.st-DoneWarn{--glow:#fbbf24}body.st-Failed,body.st-Aborted,body.st-Interrupted{--glow:#f87171}
+*{box-sizing:border-box}
+html{background:var(--bg)}
+body{margin:0;color:var(--tx);font:14px/1.5 system-ui,Segoe UI,sans-serif;min-height:100vh;position:relative;overflow-x:hidden}
+body:before,body:after{content:"";position:fixed;z-index:-1;width:60vmax;height:60vmax;border-radius:50%;filter:blur(90px);opacity:.28;transition:background 1.2s;animation:drift 26s ease-in-out infinite alternate}
+body:before{background:var(--glow);left:-18vmax;top:-22vmax}
+body:after{background:var(--vio);right:-20vmax;bottom:-26vmax;animation-delay:-9s;opacity:.2}
+@keyframes drift{to{transform:translate(8vmax,6vmax) scale(1.15)}}
+header{display:flex;gap:12px;align-items:center;padding:12px 24px;border-bottom:1px solid var(--line);background:rgba(7,11,18,.7);position:sticky;top:0;z-index:5;backdrop-filter:blur(14px)}
+.logo{width:30px;height:30px;border-radius:9px;background:linear-gradient(135deg,var(--acc),var(--vio));display:grid;place-items:center;font-weight:800;color:#06101f;font-size:13px;box-shadow:0 0 18px rgba(96,165,250,.45)}
+header h1{font-size:16px;margin:0;font-weight:700;letter-spacing:.02em;flex:1;background:linear-gradient(90deg,#fff,#a9c4ee);-webkit-background-clip:text;background-clip:text;color:transparent}
+.chip{display:inline-flex;align-items:center;gap:7px;padding:4px 12px;border-radius:99px;background:rgba(30,42,58,.7);border:1px solid var(--line);font-size:12px;color:var(--mu)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--mu);display:inline-block}.dot.ok{background:var(--ok);box-shadow:0 0 8px var(--ok);animation:blink 2.4s infinite}.dot.bad{background:var(--bad);box-shadow:0 0 8px var(--bad)}.dot.info{background:var(--acc);box-shadow:0 0 8px var(--acc);animation:blink 1.2s infinite}
+@keyframes blink{50%{opacity:.35}}
+main{max-width:1280px;margin:0 auto;padding:20px;display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(360px,1fr))}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;backdrop-filter:blur(12px);box-shadow:0 10px 34px rgba(0,0,0,.35),0 1px 0 rgba(255,255,255,.05) inset;animation:rise .5s both}
+@keyframes rise{from{opacity:0;transform:translateY(10px)}}
+.card h2{font-size:11px;text-transform:uppercase;letter-spacing:.14em;color:var(--mu);margin:0 0 13px;font-weight:700}
+.wide{grid-column:1/-1}.row{display:flex;gap:9px;flex-wrap:wrap;align-items:center}
+.kv{display:grid;grid-template-columns:110px 1fr;gap:6px 12px}.kv div:nth-child(odd){color:var(--mu)}.kv div:nth-child(even){word-break:break-word}
+button{background:rgba(35,50,70,.8);color:var(--tx);border:1px solid var(--line);border-radius:10px;padding:9px 15px;cursor:pointer;font:inherit;transition:transform .12s,box-shadow .2s,border-color .15s,background .15s;display:inline-flex;gap:8px;align-items:center}
+button:hover:not(:disabled){border-color:var(--acc);transform:translateY(-1px);box-shadow:0 6px 18px rgba(96,165,250,.2)}button:active:not(:disabled){transform:none}
+button.pri{background:linear-gradient(135deg,#60a5fa,#8b8cf8);border-color:transparent;color:#06101f;font-weight:700;box-shadow:0 4px 18px rgba(96,165,250,.35)}button.pri:hover:not(:disabled){box-shadow:0 8px 26px rgba(139,140,248,.5)}
+button.dng{border-color:rgba(248,113,113,.45);color:#fecaca;background:rgba(80,30,34,.5)}button:disabled{opacity:.35;cursor:not-allowed}
+input,select{background:rgba(7,11,18,.7);color:var(--tx);border:1px solid var(--line);border-radius:10px;padding:8px 11px;font:inherit;width:100%}input:focus,select:focus{outline:none;border-color:var(--acc);box-shadow:0 0 0 3px rgba(96,165,250,.18)}
+label{display:block;color:var(--mu);font-size:12px;margin:10px 0 4px}
+.pill{display:inline-block;padding:4px 16px;border-radius:99px;font-weight:700;font-size:13px;background:rgba(255,255,255,.07);border:1px solid currentColor;letter-spacing:.04em}
+.s-Done,.s-Idle{color:var(--ok)}.s-Running,.s-Handoff{color:var(--acc)}.s-Hold,.s-Blocked,.s-DoneWarn{color:var(--warn)}.s-Failed,.s-Aborted,.s-Interrupted{color:var(--bad)}
+.hero{display:flex;gap:26px;align-items:center;flex-wrap:wrap}
+.ringbox{position:relative;width:132px;height:132px;flex:none}.ringbox svg{transform:rotate(-90deg)}
+.ringbox .trk{stroke:rgba(255,255,255,.08)}.ringbox .bar{stroke:var(--glow);stroke-linecap:round;transition:stroke-dashoffset 1s cubic-bezier(.2,.8,.2,1),stroke .8s;filter:drop-shadow(0 0 7px var(--glow))}
+.ringbox .pc{position:absolute;inset:0;display:grid;place-items:center;text-align:center;font-weight:800;font-size:28px;line-height:1}.ringbox .pc small{display:block;font-size:10px;font-weight:600;color:var(--mu);letter-spacing:.12em;margin-top:4px}
+.hero .txt{flex:1;min-width:260px}.hero .msg{color:#c3cfdf;font-size:16px;margin:10px 0 0}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:18px}
+.tile{background:rgba(255,255,255,.04);border:1px solid var(--line);border-radius:12px;padding:10px 14px}.tile .k{font-size:10.5px;text-transform:uppercase;letter-spacing:.12em;color:var(--mu)}.tile .v{font-size:18px;font-weight:700;margin-top:2px;font-variant-numeric:tabular-nums}
+.alerts{grid-column:1/-1;display:grid;gap:10px}.alert{border-radius:12px;padding:12px 16px;border:1px solid;display:flex;gap:12px;align-items:flex-start;animation:rise .4s both}
+.alert.bad{background:var(--badbg);border-color:rgba(248,113,113,.45)}.alert.warn{background:var(--warnbg);border-color:rgba(251,191,36,.45)}.alert.info{background:var(--infobg);border-color:rgba(96,165,250,.45)}.alert.ok{background:var(--okbg);border-color:rgba(52,211,153,.45)}
+.alert b{white-space:nowrap}
+.tl{display:grid;gap:18px;margin-top:20px}
+.phase{display:grid;grid-template-columns:78px minmax(0,1fr) 54px;gap:6px 14px;align-items:center}.phase .pn{font-weight:700;letter-spacing:.06em}.phase .ct{color:var(--mu);font-size:12px;text-align:right;font-variant-numeric:tabular-nums}
+.pbar{grid-column:2/3;height:4px;border-radius:4px;background:rgba(255,255,255,.07);overflow:hidden}.pbar i{display:block;height:100%;background:linear-gradient(90deg,var(--acc),var(--vio));transition:width .8s}
+.steps{display:flex;gap:6px;flex-wrap:wrap}.st{padding:3px 10px;border-radius:99px;font-size:11.5px;border:1px solid var(--line);color:var(--mu);background:rgba(255,255,255,.03);transition:all .4s}
+.st.done{background:var(--okbg);border-color:rgba(52,211,153,.5);color:#86efc0}.st.done:before{content:"\2713  ";font-weight:700}
+.st.cur{background:var(--infobg);border-color:var(--acc);color:#c3dcff;animation:pulse 1.5s ease-in-out infinite}
+.st.cur.badcur{background:var(--badbg);border-color:var(--bad);color:#fecaca;animation:none}
+@keyframes pulse{0%,100%{box-shadow:0 0 0 0 rgba(96,165,250,.5)}50%{box-shadow:0 0 0 6px rgba(96,165,250,0)}}
+pre{background:rgba(4,7,12,.8);border:1px solid var(--line);border-radius:12px;padding:12px;margin:0;max-height:400px;overflow:auto;font:12px/1.55 Consolas,monospace;white-space:pre-wrap;word-break:break-word}
+pre .ln{display:block}.ln.err{color:#ff9a93;background:rgba(248,113,113,.07)}.ln.step{color:#8cc2ff;font-weight:600;margin-top:6px}.ln.wait{color:#e0bf6a}.ln.okk{color:#86efc0}.ln i{font-style:normal;color:#5f7087;margin-right:8px}
+table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:7px 9px;border-bottom:1px solid var(--line);font-size:13px}th{color:var(--mu);font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.1em}tr:hover td{background:rgba(255,255,255,.03)}
+details{border:1px solid var(--line);border-radius:12px;margin:9px 0;background:rgba(255,255,255,.025)}details>summary{cursor:pointer;padding:10px 15px;font-weight:600}details[open]>summary{border-bottom:1px solid var(--line)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:0 16px;padding:4px 15px 13px}
+#login{max-width:380px;margin:14vh auto}.mu{color:var(--mu)}.why{margin:12px 0 0;padding:0;list-style:none;color:var(--mu);font-size:12.5px}.why li{padding:2px 0}.why b{color:var(--tx)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}.seg button{border:0;border-radius:0;padding:6px 12px;background:transparent}.seg button.on{background:rgba(96,165,250,.22);color:#fff}
+#toast{position:fixed;right:20px;bottom:20px;max-width:430px;padding:12px 18px;border-radius:12px;border:1px solid var(--line);background:rgba(27,38,52,.95);box-shadow:0 14px 40px rgba(0,0,0,.55);opacity:0;transform:translateY(10px);transition:all .25s;z-index:9;pointer-events:none}
+#toast.on{opacity:1;transform:none}#toast.bad{border-color:rgba(248,113,113,.6)}#toast.ok{border-color:rgba(52,211,153,.6)}
+@media(max-width:700px){.grid2{grid-template-columns:1fr}header{flex-wrap:wrap}.phase{grid-template-columns:56px minmax(0,1fr)}.phase .ct{display:none}.phase .steps,.phase .pbar{grid-column:1/-1}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+.tw{overflow:auto;max-height:540px;border:1px solid var(--line);border-radius:12px}.tw table{min-width:560px}.tw th{position:sticky;top:0;background:#0d1522;z-index:1}
+.p2{display:inline-block;padding:1px 9px;border-radius:99px;font-size:11.5px;border:1px solid currentColor;margin:1px 4px 1px 0;white-space:nowrap}
+.p-ok{color:var(--ok)}.p-warn{color:var(--warn)}.p-bad{color:var(--bad)}.p-info{color:var(--acc)}.p-mu{color:var(--mu)}
+.hint{color:var(--mu);font-size:11.5px;margin-top:3px;line-height:1.4}
+.logtools{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px}.logtools input[type=text],.logtools select{width:auto;min-width:150px}
+.logtools label{display:inline-flex;align-items:center;gap:6px;margin:0;color:var(--tx);font-size:13px}.logtools input[type=checkbox]{width:auto}
+pre#log{max-height:560px;min-height:260px}
+.hc{display:inline-block;min-width:36px;font-size:10px;text-transform:uppercase;letter-spacing:.06em;padding:0 5px;border-radius:5px;margin-right:7px;text-align:center;font-style:normal}
+.hc.a{background:rgba(96,165,250,.2);color:#9ccaff}.hc.b{background:rgba(167,139,250,.2);color:#cbb8ff}
+.sb{display:grid;grid-template-columns:150px minmax(0,1fr) 64px;gap:10px;align-items:center;font-size:12.5px;padding:3px 0}.sb .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.sb .du{text-align:right;color:var(--mu);font-variant-numeric:tabular-nums}
+.sb .tr{height:6px;border-radius:4px;background:rgba(255,255,255,.07);overflow:hidden}.sb .tr i{display:block;height:100%;background:linear-gradient(90deg,var(--acc),var(--vio))}.sb.fast .nm,.sb.fast .du{opacity:.45}
+.sub{margin:12px 0 4px;font-size:12px;color:var(--mu);text-transform:uppercase;letter-spacing:.1em}
+.mini{font-size:12px;color:var(--mu)}.kv2{display:grid;grid-template-columns:150px 1fr;gap:5px 12px;font-size:13px}.kv2>div:nth-child(odd){color:var(--mu)}
+.ok-t{color:var(--ok)}.warn-t{color:var(--warn)}.bad-t{color:var(--bad)}
+a{color:var(--acc)}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+td .p2{margin-bottom:2px}
+.help{font-size:12.5px;color:var(--mu);line-height:1.55;margin:0 0 10px}
+@media(max-width:700px){.sb{grid-template-columns:100px minmax(0,1fr) 54px}.kv2{grid-template-columns:110px 1fr}}
+
+/* ---- layout v2: nothing may leave the page, and the page is laid out on a fixed 12 column grid ---- */
+html{-webkit-text-size-adjust:100%}
+header{flex-wrap:wrap;row-gap:8px}
+header h1{flex:1 1 150px;min-width:0}
+.chip{max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+nav#nav{grid-column:1/-1;display:flex;gap:6px;overflow-x:auto;padding:8px 10px;margin:-6px 0 0;border:1px solid var(--line);border-radius:14px;background:rgba(14,20,31,.82);backdrop-filter:blur(12px);position:sticky;top:var(--hh,60px);z-index:4;scrollbar-width:thin}
+nav#nav a{flex:none;color:var(--mu);text-decoration:none;padding:5px 13px;border-radius:99px;font-size:12.5px;border:1px solid transparent;white-space:nowrap}
+nav#nav a:hover{color:var(--tx);border-color:var(--line);background:rgba(255,255,255,.05)}
+.card[id]{scroll-margin-top:calc(var(--hh,60px) + 62px)}
+main{grid-template-columns:repeat(12,minmax(0,1fr));gap:16px;padding:20px 20px 64px}
+main>*{min-width:0}
+main>.card,main>.alerts{grid-column:span 12}
+@media(min-width:1100px){
+ #c-ctl{grid-column:span 5}#c-cyc{grid-column:span 4}#c-peer{grid-column:span 3}
+ #c-time,#c-plan,#c-integ,#c-warn,#c-cps,#c-raw{grid-column:span 6}
+}
+@media(min-width:700px) and (max-width:1099px){
+ #c-ctl{grid-column:span 12}#c-cyc,#c-peer,#c-time,#c-plan,#c-integ,#c-warn,#c-cps,#c-raw{grid-column:span 6}
+}
+.kv{grid-template-columns:minmax(80px,110px) minmax(0,1fr)}.kv2{grid-template-columns:minmax(90px,150px) minmax(0,1fr)}
+.kv>div,.kv2>div{overflow-wrap:anywhere;min-width:0}
+.alert{flex-wrap:wrap}.alert b{white-space:normal}.alert span{flex:1 1 240px;min-width:0;overflow-wrap:anywhere}
+.tiles{grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}.tile{min-width:0}.tile .v{overflow-wrap:anywhere;font-size:clamp(15px,1.5vw,18px)}
+.hero .txt{min-width:200px;overflow-wrap:anywhere}.hint,.help,.mini,.mu,.why{overflow-wrap:anywhere}
+.p2{max-width:100%;overflow:hidden;text-overflow:ellipsis;vertical-align:bottom}
+td,th{overflow-wrap:break-word;vertical-align:top}.tw th{white-space:nowrap}.tw td:first-child{white-space:nowrap}.tw td .p2{vertical-align:middle;white-space:normal;border-radius:10px;line-height:1.35;padding:2px 9px}
+pre#log .ln i{text-indent:0}
+pre#log.h2 .ln{padding-left:calc(51px + 8ch);text-indent:calc(-51px - 8ch)}pre#log.h1 .ln{padding-left:calc(8px + 8ch);text-indent:calc(-8px - 8ch)}
+.tw+.tw{margin-top:14px}
+.vl{white-space:nowrap}
+.seg{flex-wrap:wrap;max-width:100%}
+.logtools input[type=text]{flex:1 1 160px;min-width:min(160px,100%)}.logtools select{min-width:min(150px,100%)}
+#pastfile{min-width:min(300px,100%)!important;flex:1 1 220px}
+.card{min-width:0}
+pre{max-width:100%}
+@media(max-width:900px){.grid2{grid-template-columns:1fr}}
+@media(max-width:700px){
+ header{position:static;padding:10px 14px}
+ nav#nav{top:0;margin-top:0}
+ .card[id]{scroll-margin-top:62px}
+ main{padding:12px 12px 56px;gap:12px}
+ .card{padding:14px;border-radius:14px}
+ .hero{gap:16px}
+ .ringbox{width:104px;height:104px}.ringbox svg{width:104px;height:104px}.ringbox .pc{font-size:22px}
+ pre#log{max-height:62vh;min-height:220px}
+ .seg button{padding:6px 9px}
+ button{padding:8px 12px}
+ .tw table{min-width:520px}
+}
+</style></head><body>
+<header id="hdr"><div class="logo">GBC</div><h1>Patch orchestration</h1><span class="chip" id="hostchip"></span><span class="chip" id="peerchip"></span><span class="chip" id="who"></span><span class="chip" id="upd" title="Page refreshes by itself"></span><button id="out" style="display:none">Sign out</button></header>
+<div id="login" class="card" style="display:none"><h2>Sign in</h2>
+<label>User (the account must be in the admin group)</label><input id="u" autocomplete="username"><label>Password</label><input id="p" type="password" autocomplete="current-password">
+<div class="row" style="margin-top:14px"><button class="pri" id="go">Sign in</button><span id="lerr" style="color:var(--bad)"></span></div></div>
+<main id="app" style="display:none">
+<nav id="nav"><a href="#c-hero">Overview</a><a href="#c-ctl">Controls</a><a href="#c-logs">Logs</a><a href="#c-mach">Machines</a><a href="#c-health">Health</a><a href="#c-reps">Reports</a><a href="#c-hist">History</a><a href="#c-set">Settings</a></nav>
+<div class="alerts" id="alerts"></div>
+<div class="card wide" id="c-hero"><div class="hero"><div class="ringbox"><svg width="132" height="132" viewBox="0 0 132 132"><circle class="trk" cx="66" cy="66" r="58" fill="none" stroke-width="9"/><circle class="bar" id="ring" cx="66" cy="66" r="58" fill="none" stroke-width="9" stroke-dasharray="364.4" stroke-dashoffset="364.4"/></svg><div class="pc"><div><span id="pct">0</span>%<small>COMPLETE</small></div></div></div>
+<div class="txt"><span class="pill" id="pill"></span><div class="msg" id="heromsg"></div></div></div>
+<div class="tiles" id="tiles"></div><div class="tl" id="phases"></div></div>
+<div class="card" id="c-ctl"><h2>Controls</h2><div class="row" id="ctl"></div><ul class="why" id="why"></ul></div>
+<div class="card" id="c-cyc"><h2>Cycle</h2><div class="kv" id="kv"></div></div>
+<div class="card" id="c-peer"><h2>Other host</h2><div class="kv" id="peerkv"></div></div>
+
+<div class="card wide" id="c-logs"><h2>Logs</h2>
+<div class="tabs"><span class="seg" id="logmode"><button class="on" data-m="live">Live</button><button data-m="past">Earlier logs</button></span></div>
+<div class="logtools" id="livetools">
+<span class="seg" id="logview"><button class="on" data-v="both">Both hosts</button><button data-v="self" id="vself">This host</button><button data-v="peer" id="vpeer">Other host</button></span>
+<span class="seg" id="loglvl"><button class="on" data-l="all">Everything</button><button data-l="wn">Warnings and problems</button><button data-l="st">Steps only</button></span>
+<input type="text" id="logq" placeholder="Filter the log (text)">
+<label><input type="checkbox" id="follow" checked> Follow</label><label><input type="checkbox" id="lpause"> Pause</label>
+<button id="copylog">Copy</button><button id="dllog">Download</button><span class="mu" id="logmeta"></span></div>
+<div class="logtools" id="pasttools" style="display:none"><select id="pasthost"><option value="self">This host</option><option value="peer">Other host</option></select><select id="pastfile" style="min-width:300px"></select><button id="pastload" class="pri">Open</button><span class="mu" id="pastmeta"></span></div>
+<pre id="log"></pre></div>
+
+<div class="card wide" id="c-mach"><h2>Machines</h2><p class="help">One row per machine. <b>Missing now</b> comes from the last check (critical + other updates reported by Action1). The other columns are what this cycle did.</p><div class="tw"><table id="mach"></table></div></div>
+
+<div class="card" id="c-time"><h2>Where the time went</h2><div id="tline"></div></div>
+<div class="card" id="c-plan"><h2>Plan and decisions</h2><div id="plan"></div></div>
+
+<div class="card wide" id="c-health"><div class="row" style="justify-content:space-between;margin-bottom:10px"><h2 style="margin:0">Health snapshot</h2><span class="row"><span class="mini" id="hwhen"></span><button id="hbtn">Refresh health</button></span></div><div id="health"></div></div>
+
+<div class="card" id="c-integ"><h2>Alerts, backups and mail</h2><div id="integ"></div></div>
+<div class="card" id="c-warn"><h2>Warnings this cycle</h2><pre id="warns" style="max-height:260px"></pre></div>
+<div class="card" id="c-cps"><h2>Checkpoints held</h2><pre id="cps" style="max-height:200px"></pre></div>
+<div class="card" id="c-raw"><h2>Steps done (raw)</h2><pre id="steps" style="max-height:200px"></pre></div>
+
+<div class="card wide" id="c-reps"><div class="row" style="justify-content:space-between;margin-bottom:10px"><h2 style="margin:0">Run reports</h2><button id="mailtest">Send test report</button></div><p class="help">A report is written at the end of every cycle (done or stopped) and emailed when email is set up under Settings. Open one to see it exactly as it was sent.</p><div class="tw"><table id="reps"></table></div></div>
+<div class="card wide" id="c-hist"><h2>History</h2><div class="tw"><table id="hist"></table></div></div>
+<div class="card wide" id="c-set"><h2>Settings (saved here and pushed to the other host)</h2><div id="set"></div><div class="row" style="margin-top:12px"><button class="pri" id="save">Save settings</button><span id="smsg" class="mu"></span></div></div>
+</main>
+<div id="toast"></div>
+<script>
+var $=function(i){return document.getElementById(i)};
+function el(t,txt,cls){var e=document.createElement(t);if(txt!==undefined&&txt!==null)e.textContent=txt;if(cls)e.className=cls;return e}
+function same(a,b){return !!a&&!!b&&String(a).toLowerCase()==String(b).toLowerCase()}
+function api(p,m,b){return fetch(p,{method:m||'GET',credentials:'same-origin',headers:{'X-GBC':'1','Content-Type':'application/json'},body:b?JSON.stringify(b):undefined}).then(function(r){if(r.status==401&&p!='/api/login'){showLogin();throw new Error('signin')}return r.json()})}
+var timers=[];
+function stopTimers(){timers.forEach(clearInterval);timers=[]}
+function startTimers(){if(timers.length)return;timers.push(setInterval(refresh,4000));timers.push(setInterval(pollLog,2000))}
+function showLogin(){stopTimers();$('login').style.display='block';$('app').style.display='none';$('out').style.display='none'}
+var fieldsBuilt=false,toastT=null,lastData=null;
+function toast(msg,kind){var t=$('toast');t.textContent=msg;t.className='on '+(kind||'');clearTimeout(toastT);toastT=setTimeout(function(){t.className=''},5200)}
+function ago(iso){if(!iso)return '-';var t=Date.parse(iso);if(isNaN(t))return iso;var s=Math.round((Date.now()-t)/1000);if(s<0)s=0;var r;if(s<90)r=s+' s ago';else if(s<5400)r=Math.round(s/60)+' min ago';else if(s<172800)r=Math.round(s/3600)+' h ago';else r=Math.round(s/86400)+' days ago';return iso.replace('T',' ')+'  ('+r+')'}
+function fmtDur(ms){if(!(ms>=0))return '-';var s=Math.floor(ms/1000),h=Math.floor(s/3600),m=Math.floor(s%3600/60);return h>0?(h+'h '+m+'m'):(m>0?(m+'m '+(s%60)+'s'):(s+'s'))}
+function fmtSecs(s){return fmtDur(s*1000)}
+function tile(k,v){var t=el('div','','tile');t.appendChild(el('div',k,'k'));t.appendChild(el('div',v,'v'));return t}
+function pill(txt,kind){return el('span',txt,'p2 p-'+(kind||'mu'))}
+function kv(box,rows){box.textContent='';rows.forEach(function(r){box.appendChild(el('div',r[0]));var v=el('div',r[1]);if(r[2])v.className=r[2];box.appendChild(v)})}
+function alertBox(kind,head,text){var a=el('div','','alert '+kind);a.appendChild(el('b',head));a.appendChild(el('span',text));return a}
+function tr(box,cells,head){var r=el('tr');cells.forEach(function(c){var x=el(head?'th':'td');if(c&&c.nodeType)x.appendChild(c);else x.textContent=(c===undefined||c===null)?'':String(c);r.appendChild(x)});box.appendChild(r);return r}
+
+/* ---------------- settings ---------------- */
+var GROUPS=[
+['Automation',[['AutoCycle','Automatic cycles','bool','When on, the starter host checks for missing updates on a schedule and starts a full cycle by itself.'],['CheckHours','Check for patches every (hours)'],['MinPending','Start when at least this many critical updates are missing','','Counts only the updates Action1 rates critical, across all machines. Other updates wait for a critical one (or for you to press Start cycle) and are patched in the same run.'],['NoticeMin','Reboot notice to signed-in users (minutes)']]],
+['Safety gates and timing',[['MinFreeGB','Free space gate on hosts (GB)'],['Canary','Canary VM','','Patched, rebooted and baked first. A failure here stops the cycle before real servers are touched.'],['CanaryBake','Canary bake time (minutes)'],['SoakMin','Soak between sides (minutes)'],['NoCheckpoint','No checkpoint for these VMs (comma list)'],['VeeamWait','Wait for Veeam to go idle (minutes)'],['VeeamServer','Veeam server'],['Witness','Witness host (must stay awake)']]],
+['RollCall alerts',[['RcPause','Pause RollCall alerts during a cycle (true or false)'],['RcBase','RollCall address (https://host:port)'],['RcTrustCert','Accept RollCall own certificate (true or false)'],['RcKey','RollCall key (Read and pause)','secret'],['RcMinutes','Longest pause before it lifts itself (1 to 1440 minutes)','','Refreshed at the start of each side and at failback. Set it longer than your longest side (3 hours is a safe start).']]],
+['Cloudflare alerts',[['CfPause','Switch off Cloudflare load balancing health alerts during a cycle (true or false)','','The origins go unhealthy on purpose while a side is patched. Only policies of type load_balancing_health_alert that are on at the start are switched off, and only those are switched back on.'],['CfAccount','Cloudflare account id','','Dashboard > any zone > Overview > right-hand side, or the account home URL.'],['CfToken','Cloudflare API token','secret','Needs Account > Notifications > Edit. Create it under My Profile > API Tokens, scoped to this account only.'],['CfMatch','Only policies whose name contains (optional)','','Leave empty to cover every load balancing health policy in the account.']]],
+['Email report',[['MailOn','Email a report when a cycle completes or stops (true or false)','','The report is always saved on this page. A cycle that was blocked before changing anything is not emailed.'],['MailTo','Send to (comma list)'],['MailFrom','From address'],['SmtpHost','SMTP server (comma list, tried in order)','','A second server gives a fallback, for example one Exchange node on each side.'],['SmtpPort','SMTP port','','25 for an internal relay, 587 for STARTTLS. Port 465 (implicit TLS) is not supported by this mail client.'],['SmtpTls','Use STARTTLS (true or false)'],['SmtpTrustCert','Accept the mail server certificate even if it is not trusted (true or false)'],['SmtpUser','SMTP user (empty = anonymous, integrated = the service account)'],['SmtpPass','SMTP password','secret']]],
+['Ubuntu machines',[['LinuxHosts','Ubuntu machines (name=ip, comma list)'],['LinuxUser','Ubuntu agent user'],['LinuxDocker','Update Docker containers (true or false)']]],
+['Action1',[['A1Base','Action1 API base'],['A1Org','Action1 organisation ID'],['A1Client','Action1 client ID'],['A1Secret','Action1 client secret','secret'],['A1Template','Action1 automation name']]],
+['Exchange and SQL',[['ExUser','Exchange account override (blank = the account this service runs as)'],['ExPass','Exchange override password (only if overriding)','secret'],['HomeEx','Home Exchange node'],['HomeSql','Home SQL node']]],
+['Topology and access',[['Sides','Sides (name=ex,sql,dc;...)'],['Hosts','Hosts (name=host;...)'],['Admins','Admin group for this website']]]];
+var FIELDS=[];GROUPS.forEach(function(g){g[1].forEach(function(f){FIELDS.push(f)})});
+function buildFields(s){var box=$('set');box.textContent='';GROUPS.forEach(function(g,gi){var d=document.createElement('details');if(gi===0)d.open=true;d.appendChild(el('summary',g[0]));var grid=el('div','','grid2');
+ g[1].forEach(function(f){var w=el('div');w.appendChild(el('label',f[1]));var i;if(f[2]=='bool'){i=document.createElement('select');['true','false'].forEach(function(o){var op=document.createElement('option');op.value=o;op.textContent=o;i.appendChild(op)});i.value=String(s[f[0]]||'false').toLowerCase()=='true'?'true':'false'}else{i=document.createElement('input');if(f[2]=='secret'){i.type='password';i.placeholder=s[f[0]+'Set']?'(set - leave empty to keep)':'(not set)'}else i.value=s[f[0]]||''}
+ i.id='f_'+f[0];w.appendChild(i);if(f[3])w.appendChild(el('div',f[3],'hint'));grid.appendChild(w)});d.appendChild(grid);box.appendChild(d)});fieldsBuilt=true}
+
+/* ---------------- topology and marks ---------------- */
+function topo(s){var t={ex:[],sql:[],dc:[],host:[],lin:[],sides:[]};
+ String(s.Sides||'').split(';').forEach(function(p){var kv2=p.split('=');if(kv2.length<2)return;var x=kv2[1].split(',');t.sides.push(kv2[0].trim());if(x[0]&&x[0].trim())t.ex.push(x[0].trim());if(x[1]&&x[1].trim())t.sql.push(x[1].trim());x.slice(2).forEach(function(n){if(n.trim())t.dc.push(n.trim())})});
+ String(s.Hosts||'').split(';').forEach(function(p){var kv2=p.split('=');if(kv2.length==2&&kv2[1].trim())t.host.push(kv2[1].trim())});
+ String(s.LinuxHosts||'').split(',').forEach(function(p){var kv2=p.split('=');if(kv2[0]&&kv2[0].trim())t.lin.push(kv2[0].trim())});
+ return t}
+function has(a,n){for(var i=0;i<a.length;i++)if(same(a[i],n))return true;return false}
+function roleOf(t,n){if(has(t.host,n))return 'Hyper-V host';if(has(t.ex,n))return 'Exchange';if(has(t.sql,n))return 'SQL Server';if(has(t.dc,n))return 'Domain controller';if(has(t.lin,n))return 'Ubuntu';return 'Virtual machine'}
+function sideOf(t,n,res){if(res&&res.side)return res.side;for(var i=0;i<t.sides.length;i++){if(String(n).toUpperCase().indexOf(t.sides[i].toUpperCase())===0)return t.sides[i]}return ''}
+function resOf(st){var r={};var m=st.Marks||{};Object.keys(m).forEach(function(k){if(k.indexOf('res:')===0){var p=k.split(':');var n=p[1],f=p.slice(2).join(':');if(!r[n])r[n]={};r[n][f]=m[k]}});return r}
+function planOf(st,sides){var out={};var m=st.Marks||{};sides.forEach(function(sn){var o={};['patch','pend','drain','idle','host','vms','linreb'].forEach(function(k){var v=m['plan:'+sn+':'+k];if(v!==undefined)o[k]=v});o.hasAny=Object.keys(o).length>0;o.norb=[];o.nocp=[];Object.keys(m).forEach(function(k){if(k.indexOf('plan:'+sn+':norb-')===0&&m[k]==='1')o.norb.push(k.substr(('plan:'+sn+':norb-').length));if(k.indexOf('plan:'+sn+':nocp-')===0&&m[k]==='1')o.nocp.push(k.substr(('plan:'+sn+':nocp-').length))});out[sn]=o});return out}
+function stepsOf(st){return (st.Steps||[]).map(function(x){var p=String(x).split('|');var k=p[0].split(':');return {phase:k[0],step:k.slice(1).join(':'),start:p[1],secs:parseInt(p[2],10)||0}})}
+
+/* ---------------- progress ---------------- */
+var STEPS={PREP:['gates','veeam-off','alerts-off'],SIDE:['gates','plan','checkpoint','canary','failover','patch','linux','assess','notice','stop-guests','reboot-host','start-guests','reboot-vms','post-boot','failback','soak','checkpoints-remove','complete'],FINAL:['health','veeam-on','alerts-on','finish']};
+function renderPhases(d,st,status){
+ var box=$('phases');box.textContent='';var done=st.Done||[],cur=st.Phase||'';
+ var phases=[['PREP',STEPS.PREP]];topo(d.settings).sides.forEach(function(n){phases.push([n,STEPS.SIDE])});phases.push(['FINAL',STEPS.FINAL]);
+ var total=0,got=0,active=(status=='Running'||status=='Handoff'||status=='Failed'||status=='Interrupted'||status=='Aborted'||status=='Hold');
+ var dur={};stepsOf(st).forEach(function(x){dur[x.phase+':'+x.step]=x.secs});
+ phases.forEach(function(ph){var row=el('div','','phase');var nd=0;var sp=el('div','','steps');var curDone=false;
+  ph[1].forEach(function(s2){var key=ph[0]+':'+s2;var c='st';total++;if(done.indexOf(key)>=0){c+=' done';nd++;got++}else if(!curDone&&ph[0]==cur&&active){c+=' cur'+((status=='Failed'||status=='Interrupted'||status=='Aborted')?' badcur':'');curDone=true}var sx=el('span',s2,c);if(dur[key]>=5)sx.title=s2+': '+fmtSecs(dur[key]);sp.appendChild(sx)});
+  row.appendChild(el('div',ph[0],'pn'));row.appendChild(sp);row.appendChild(el('div',nd+'/'+ph[1].length,'ct'));
+  var pb=el('div','','pbar');var bar=document.createElement('i');bar.style.width=Math.round(100*nd/ph[1].length)+'%';pb.appendChild(bar);row.appendChild(pb);box.appendChild(row)});
+ return total?Math.round(100*got/total):0}
+
+/* ---------------- machines ---------------- */
+function critTxt(ck){return (ck&&ck.Critical!=null&&ck.Critical>=0)?' ('+ck.Critical+' critical)':''}
+function missingOf(ck){var m={};if(!ck)return m;(ck.Machines||[]).forEach(function(x){m[String(x.Name).toUpperCase()]={c:x.Critical||0,o:x.Other||0}});
+ if(!Object.keys(m).length&&ck.Signature){String(ck.Signature).split(';').forEach(function(p){var kv2=p.split('=');if(kv2.length==2)m[kv2[0].toUpperCase()]={c:0,o:parseInt(kv2[1],10)||0,t:true}})}return m}
+function renderMachines(d,st){
+ var box=$('mach');box.textContent='';var t=topo(d.settings),res=resOf(st),miss=missingOf(d.check);
+ var names={};[].concat(t.host,t.ex,t.sql,t.dc,t.lin).forEach(function(n){names[n]=1});Object.keys(res).forEach(function(n){names[n]=1});Object.keys(miss).forEach(function(n){var m=null;[].concat(t.host,t.ex,t.sql,t.dc,t.lin,Object.keys(res)).forEach(function(x){if(x.toUpperCase()==n)m=x});names[m||n]=1});
+ var list=Object.keys(names).sort(function(a,b){var sa=sideOf(t,a,res[a]),sb=sideOf(t,b,res[b]);if(sa!=sb)return sa<sb?-1:1;return a<b?-1:1});
+ tr(box,['Machine','Role','Side','Missing now','Patch (this cycle)','Reboot','Ubuntu'],true);
+ list.forEach(function(n){var r=res[n]||{},mm=miss[n.toUpperCase()];
+  var row=tr(box,[n,roleOf(t,n),sideOf(t,n,r),'','','','']);var cells=row.children;
+  if(mm){var tot=mm.c+mm.o;cells[3].appendChild(pill(tot===0?'none':(mm.t?tot+' missing':tot+' ('+mm.c+' critical, '+mm.o+' other)'),tot===0?'ok':(mm.c>0?'bad':'warn')))}else cells[3].appendChild(el('span','-','mu'));
+  if(r.patch){var k=r.patch=='Success'?'ok':(r.patch=='Unfinished'?'warn':'bad');cells[4].appendChild(pill(r.patch=='Success'?'Patched':r.patch,k));if(r['patch-secs'])cells[4].appendChild(el('span',fmtSecs(parseInt(r['patch-secs'],10)),'mini'))}else cells[4].appendChild(el('span','-','mu'));
+  if(r.rebooted)cells[5].appendChild(pill('rebooted '+String(r.rebooted).substr(11,5),'info'));else cells[5].appendChild(el('span','-','mu'));
+  if(r.apt){cells[6].appendChild(pill('apt '+(r.apt=='ok'?(r['apt-info']||'ok'):r.apt),r.apt=='ok'?'ok':'bad'));if(r.docker)cells[6].appendChild(pill('containers '+(r.docker=='ok'?(r['docker-info']||'ok'):r.docker),r.docker=='ok'?'ok':(r.docker=='rolledback'?'warn':(r.docker=='none'||r.docker=='nocompose'?'mu':'bad'))))}else cells[6].appendChild(el('span','-','mu'))});
+ if(!list.length)tr(box,['Nothing known yet. Run Check for patches.'])}
+
+/* ---------------- timeline and plan ---------------- */
+function renderTimeline(d,st){var box=$('tline');box.textContent='';var ss=stepsOf(st);if(!ss.length){box.appendChild(el('div','No step timings yet. They are recorded as each step finishes.','mu'));return}
+ var max=1,tot=0;ss.forEach(function(x){if(x.secs>max)max=x.secs;tot+=x.secs});
+ var order=['PREP'].concat(topo(d.settings).sides,['FINAL']);
+ box.appendChild(el('div','Time spent inside steps: '+fmtSecs(tot)+'. Steps under 5 seconds are dimmed (skipped or instant).','mini'));
+ order.forEach(function(ph){var mine=ss.filter(function(x){return x.phase==ph});if(!mine.length)return;var sum=0;mine.forEach(function(x){sum+=x.secs});
+  box.appendChild(el('div',ph+'  -  '+fmtSecs(sum),'sub'));
+  mine.forEach(function(x){var r=el('div','','sb'+(x.secs<5?' fast':''));r.appendChild(el('div',x.step,'nm'));var t2=el('div','','tr');var b=document.createElement('i');b.style.width=Math.max(1,Math.round(100*x.secs/max))+'%';t2.appendChild(b);r.appendChild(t2);r.appendChild(el('div',fmtSecs(x.secs),'du'));box.appendChild(r)})});
+ var top=ss.slice().sort(function(a,b){return b.secs-a.secs}).slice(0,5);box.appendChild(el('div','Slowest steps','sub'));top.forEach(function(x){box.appendChild(el('div',x.phase+' / '+x.step+': '+fmtSecs(x.secs),'mini'))})}
+function renderPlan(d,st){var box=$('plan');box.textContent='';var t=topo(d.settings),pl=planOf(st,t.sides),any=false;
+ t.sides.forEach(function(sn){var o=pl[sn];if(!o.hasAny)return;any=true;box.appendChild(el('div',sn+' side','sub'));var g=el('div','','kv2');
+  var add=function(k,v){g.appendChild(el('div',k));g.appendChild(el('div',v))};
+  if(o.idle==='1')add('Result','Nothing to patch and no reboot pending: skipped.');
+  add('To patch',String(o.patch||'').split(',').filter(Boolean).join(', ')||'none');
+  if(o.pend)add('Reboot already pending',o.pend.split(',').join(', '));
+  add('Fail Exchange/SQL over first',o.drain==='1'?'yes':(o.drain==='0'?'no':'-'));
+  add('Hyper-V host reboots',o.host==='1'?'yes (every guest restarts with it)':(o.host==='0'?'no':'not decided yet'));
+  add('VMs that restart alone',String(o.vms||'').split(',').filter(Boolean).join(', ')||'none');
+  if(o.linreb)add('Ubuntu needing restart',o.linreb.split(',').join(', '));
+  if(o.norb.length)add('Left alone (not rebooted)',o.norb.join(', '));
+  if(o.nocp.length)add('Skipped (no checkpoint)',o.nocp.join(', '));
+  box.appendChild(g)});
+ if(!any)box.appendChild(el('div','The plan for each side is decided when that side starts. Run a Dry run to see it now without changing anything.','mu'))}
+
+/* ---------------- integrations, warnings, health, reports, history ---------------- */
+function renderInteg(d,st){var box=$('integ');box.textContent='';var m=st.Marks||{},s=d.settings,g=el('div','','kv2');var add=function(k,v,cls){g.appendChild(el('div',k));var x=el('div',v);if(cls)x.className=cls;g.appendChild(x)};
+ var rcNow=String(m['rc:paused']||'').split(',').filter(Boolean).length,rcEver=String(m['rc:ever']||'').split(',').filter(Boolean).length;
+ if(String(s.RcPause).toLowerCase()=='false')add('RollCall','pausing switched off');else if(!s.RcKeySet)add('RollCall','no key set: alerts are NOT paused','warn-t');else add('RollCall',rcNow>0?(rcNow+' machine(s) paused right now'):(rcEver>0?('resumed ('+rcEver+' were paused this cycle)'):'ready, nothing paused'),rcNow>0?'warn-t':'ok-t');
+ var cfOff=String(m['cf:off']||'').split(',').filter(Boolean).length;
+ if(String(s.CfPause).toLowerCase()=='false')add('Cloudflare','pausing switched off');else if(!s.CfTokenSet||!s.CfAccount)add('Cloudflare','not set up (Settings > Cloudflare alerts)');else add('Cloudflare',cfOff>0?(cfOff+' health alert policy(ies) switched off right now'):(m['cf:names']?'back on ('+m['cf:names']+')':'ready, nothing switched off'),cfOff>0?'warn-t':'ok-t');
+ var dn=st.Done||[];add('Veeam',dn.indexOf('FINAL:veeam-on')>=0?'jobs enabled again':(dn.indexOf('PREP:veeam-off')>=0?'jobs disabled for the cycle':'untouched'),dn.indexOf('PREP:veeam-off')>=0&&dn.indexOf('FINAL:veeam-on')<0?'warn-t':'');
+ var mailOk=s.MailTo&&s.SmtpHost&&s.MailFrom&&String(s.MailOn).toLowerCase()!='false';add('Email report',mailOk?('to '+s.MailTo+' via '+s.SmtpHost):(s.MailTo&&s.SmtpHost?'set up but switched off':'not set up'),mailOk?'ok-t':'');
+ add('Checkpoints held',String((st.Checkpoints||[]).length));add('Last check',d.check?(d.check.Pending<0?'unreadable':d.check.Pending+' missing update(s)'+critTxt(d.check)):'none yet');box.appendChild(g)}
+function twrap(t){var w=el('div','','tw');w.appendChild(t);return w}
+function shortVm(n){return String(n).replace(/\.[^_\s]*/,'')}
+function volCell(v){var c=el('div');String(v||'').split('; ').filter(Boolean).forEach(function(x){c.appendChild(el('div',x,'vl'))});return c}
+function sizeHdr(){var h=$('hdr');if(h)document.documentElement.style.setProperty('--hh',h.offsetHeight+'px')}
+window.addEventListener('resize',sizeHdr);
+function renderHealth(d){var box=$('health');box.textContent='';var h=d.health;$('hwhen').textContent=h?('read '+ago(h.When)+' by '+h.By):'';
+ if(!h){box.appendChild(el('div','Not read yet. Press Refresh health to read the hosts, Exchange, SQL and the clusters (read-only, takes about half a minute).','mu'));return}
+ var t=el('table');tr(t,['Hyper-V host','Hyper-V service','Last boot','Volumes','Guests'],true);
+ (h.Hosts||[]).forEach(function(x){var r=tr(t,[x.Name,'',ago(x.Boot),volCell(x.Vols),'']);r.children[1].appendChild(pill(x.Vmms,x.Vmms=='Running'?'ok':'bad'));String(x.Vms||'').split('; ').filter(Boolean).forEach(function(v){var p=v.split('=');var gp=pill(shortVm(p[0])+(p[1]=='Running'?'':' '+p[1]),p[1]=='Running'?'ok':'warn');gp.title=p[0];r.children[4].appendChild(gp)})});
+ box.appendChild(twrap(t));
+ var t2=el('table');tr(t2,['Mailbox database copy','Status','Copy queue','Replay queue','Index'],true);
+ (h.Copies||[]).forEach(function(c){var r=tr(t2,[c.Name,'',c.Copy,c.Replay,c.Index]);r.children[1].appendChild(pill(c.Status,(c.Status=='Mounted'||c.Status=='Healthy')?'ok':'bad'));if(c.Copy>10)r.children[2].className='bad-t';if(c.Replay>10)r.children[3].className='warn-t'});box.appendChild(twrap(t2));
+ var t3=el('table');tr(t3,['SQL node','Primary for','Databases not synchronised'],true);
+ (h.Sql||[]).forEach(function(c){var r=tr(t3,[c.Node,c.Primary||'none',c.Unsynced]);if(c.Unsynced>0)r.children[2].className='bad-t'});box.appendChild(twrap(t3));
+ var t4=el('table');tr(t4,['Cluster','Quorum','Witness','Nodes'],true);
+ (h.Quorum||[]).forEach(function(c){var r=tr(t4,[c.Name,c.Type,'',c.Nodes]);r.children[2].appendChild(pill(c.Witness+' '+c.WitnessState,c.WitnessState=='Online'?'ok':'bad'))});box.appendChild(twrap(t4));
+ (h.Errors||[]).forEach(function(e){box.appendChild(alertBox('warn','Could not read:',e))})}
+function repKind(n){var m=/-(Done|Failed|Blocked|Test)-/.exec(n);return m?m[1]:''}
+function renderReports(d){var box=$('reps');box.textContent='';tr(box,['When','Cycle','Kind','Size',''],true);
+ (d.reports||[]).forEach(function(x){var k=repKind(x.name);var a=el('a','Open');a.href='/report?name='+encodeURIComponent(x.name);a.target='_blank';a.rel='noopener';var r=tr(box,[String(x.when).replace('T',' '),String(x.name).split('-').slice(0,2).join('-'),'',Math.round(x.size/1024)+' KB',a]);r.children[2].appendChild(pill(k||'report',k=='Done'?'ok':(k=='Failed'?'bad':(k=='Blocked'?'warn':'info'))))});
+ if(!(d.reports||[]).length)tr(box,['No reports yet. One is written when a cycle completes or stops. Use Send test report to see one now.'])}
+function renderHistory(d){var h=$('hist');h.textContent='';tr(h,['Id','Result','Started','Duration','Warnings','Run by','Message','Report'],true);
+ (d.history||[]).forEach(function(x){var a=null;if(x.Report){a=el('a','Open');a.href='/report?name='+encodeURIComponent(x.Report);a.target='_blank';a.rel='noopener'}var t0=Date.parse(x.Started),t1=Date.parse(x.Ended);
+  var r=tr(h,[x.Id,'',String(x.Started||'').replace('T',' '),(isNaN(t0)||isNaN(t1))?'-':fmtDur(t1-t0),(x.Warnings===undefined)?'-':x.Warnings,x.Executor,x.Message,a||'-']);
+  r.children[1].appendChild(pill(x.Result,x.Result=='Done'||x.Result=='Recovered'?'ok':(x.Result=='Failed'?'bad':'warn')))})}
+
+/* ---------------- live log ---------------- */
+var L={s:[],p:[],seqS:0,seqP:0,view:'both',lvl:'all',busy:false,mode:'live',arch:null,peerOk:true,selfName:'',peerName:'',dirty:true,last:0};
+function stampKey(stream,line){var m=/^(\d\d):(\d\d):(\d\d)\s/.exec(line);var sec;if(m){sec=(+m[1])*3600+(+m[2])*60+(+m[3]);if(stream.prev!==undefined&&sec+43200<stream.prev%86400)stream.day=(stream.day||0)+1;stream.prev=sec+(stream.day||0)*86400;return {k:stream.prev,t:m[1]+':'+m[2]+':'+m[3],x:line.substr(9)}}
+ return {k:stream.prev||0,t:'',x:line}}
+function feed(arr,meta,data,host){if(!data||data.ok===false)return;if(data.reset){arr.length=0;meta.prev=undefined;meta.day=0}
+ (data.lines||[]).forEach(function(l){var o=stampKey(meta,String(l));o.h=host;arr.push(o)});if(arr.length>5000)arr.splice(0,arr.length-4000);meta.seq=data.seq}
+var MS={},MP={};
+function pollLog(){if(L.busy||L.mode!='live'||$('lpause').checked||$('app').style.display=='none')return;L.busy=true;
+ api('/api/log?since='+(MS.seq||0)+'&psince='+(MP.seq||0)+'&n=400').then(function(d){L.selfName=d.self;L.peerName=d.peerName;var ch=false;
+  if(d.local&&(d.local.lines&&d.local.lines.length||d.local.reset)){feed(L.s,MS,d.local,d.self);ch=true}
+  L.peerOk=!!(d.peer&&d.peer.ok!==false);
+  if(d.peer&&d.peer.ok!==false&&d.peer.lines&&(d.peer.lines.length||d.peer.reset)){feed(L.p,MP,d.peer,d.peerName);ch=true}
+  if(ch)L.dirty=true;renderLogIf()}).catch(function(){}).then(function(){L.busy=false})}
+function lineClass(l){return logClass(l)}
+function logClass(l){if(/^WARNING|^\d\d:\d\d:\d\d WARNING/.test(l))return 'wait';if(/STOPPED|FAILED|failed|error|cannot|could not|ENGINE EXCEPTION/i.test(l))return 'err';if(/^\d\d:\d\d:\d\d ==/.test(l)||/^---/.test(l)||/^==/.test(l))return 'step';if(/Waiting:/.test(l))return 'wait';if(/complete|Success|passed|OK\b/i.test(l))return 'okk';return ''}
+function wanted(o){var raw=(o.t?o.t+' ':'')+o.x;var c=logClass(raw);
+ if(L.lvl=='wn'&&!(c=='err'||c=='wait'||/WARNING/.test(raw)))return false;if(L.lvl=='st'&&c!='step')return false;
+ var q=$('logq').value.trim().toLowerCase();if(q&&raw.toLowerCase().indexOf(q)<0)return false;return true}
+function visibleLines(){var all;
+ if(L.mode=='past'){all=(L.arch&&L.arch.rows)||[]}
+ else{var a=(L.view=='peer')?[]:L.s,b=(L.view=='self')?[]:L.p;all=a.concat(b);if(L.view=='both')all.sort(function(x,y){return x.k-y.k||(x.h<y.h?-1:(x.h>y.h?1:0))})}
+ return all.filter(wanted)}
+function renderLogIf(){var now=Date.now();if(!L.dirty&&now-L.last<1500)return;L.dirty=false;L.last=now;renderLog()}
+function renderLog(){var pre=$('log');var rows=visibleLines();var cut=rows.length>1500;if(cut)rows=rows.slice(rows.length-1500);var near=pre.scrollHeight-pre.scrollTop-pre.clientHeight<80;
+ var frag=document.createDocumentFragment();var both=(L.mode=='live'&&L.view=='both');
+ rows.forEach(function(o){var raw=(o.t?o.t+' ':'')+o.x;var s=el('span','','ln '+logClass(raw));if(both||L.mode=='past'&&o.h){var hc=el('i',String(o.h||'').replace(/WINHV\d+/i,'').substr(0,5)||'?','hc '+(o.h==L.selfName?'a':'b'));hc.title=o.h;s.appendChild(hc)}
+  if(o.t)s.appendChild(el('i',o.t,''));s.appendChild(document.createTextNode(o.x));frag.appendChild(s)});
+ pre.className=(both||L.mode=='past')?'h2':'h1';pre.textContent='';pre.appendChild(frag);if($('follow').checked||near)pre.scrollTop=pre.scrollHeight;
+ var meta=rows.length+' line(s)'+(cut?' (latest 1500 shown)':'');if(L.mode=='live'){meta+=L.peerOk?'':'  -  other host not answering'}$('logmeta').textContent=meta}
+function copyText(t,msg){if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(t).then(function(){toast(msg||'Copied','ok')},function(){toast('Copy failed','bad')})}else{var r=document.createRange();r.selectNodeContents($('log'));var s=window.getSelection();s.removeAllRanges();s.addRange(r);toast('Log selected - press Ctrl+C')}}
+function logPlain(){return visibleLines().map(function(o){return (o.h?'['+o.h+'] ':'')+(o.t?o.t+' ':'')+o.x}).join('\r\n')}
+function setSeg(id,attr,val){[].forEach.call($(id).children,function(b){b.className=b.getAttribute(attr)==val?'on':''})}
+function loadPastList(){var host=$('pasthost').value;$('pastmeta').textContent='reading...';api('/api/logfiles?host='+host).then(function(r){var sel=$('pastfile');sel.textContent='';if(r.ok===false){$('pastmeta').textContent=r.error||'could not read';return}(r.files||[]).forEach(function(f){var o=document.createElement('option');o.value=f.name;o.textContent=String(f.when).replace('T',' ')+'   '+f.name+'   ('+Math.round(f.size/1024)+' KB)';sel.appendChild(o)});$('pastmeta').textContent=(r.files||[]).length+' log file(s)'}).catch(function(){})}
+function loadPast(){var host=$('pasthost').value,name=$('pastfile').value;if(!name)return;$('pastmeta').textContent='loading...';api('/api/logfile?host='+host+'&name='+encodeURIComponent(name)+'&n=4000').then(function(r){if(r.ok===false||r.error){$('pastmeta').textContent=r.error||'could not read';return}var st={};var hn=host=='peer'?L.peerName:L.selfName;var rows=(r.lines||[]).map(function(l){var o=stampKey(st,String(l));o.h=hn;return o});L.arch={rows:rows};$('pastmeta').textContent=name+(r.truncated?'  (last 4000 of '+r.total+' lines)':'');L.dirty=true;renderLog()}).catch(function(){})}
+
+/* ---------------- main render ---------------- */
+var ICON={dryrun:'\u25CE',check:'\u21BB',start:'\u25B6',continue:'\u23ED',resume:'\u21AA',abort:'\u25A0',recover:'\u271A',veeam:'\u26A1',cpremove:'\u2716'};
+function act(action,label,confirmTxt){if(confirmTxt&&!confirm(confirmTxt))return;api('/api/action','POST',{action:action}).then(function(r){toast((r.ok===false?'Not done: ':'')+(r.msg||label),r.ok===false?'bad':'ok');refresh()}).catch(function(){})}
+function render(d){
+ lastData=d;
+ $('login').style.display='none';$('app').style.display='grid';$('out').style.display='inline-block';
+ var st=d.state||{},status=st.Status||'Idle',en=d.engine,ck=d.check,pi=d.peer||{},peerOk=!!d.peerOk,exp=d.peerExpected||'';
+ L.selfName=d.self;L.peerName=d.peerName;
+ $('hostchip').textContent='this host: '+d.self;$('who').textContent=d.user;$('upd').textContent='v'+(d.build||'')+'  updated '+new Date().toTimeString().substr(0,8);
+ $('vself').textContent='This host ('+d.self+')';$('vpeer').textContent='Other host ('+d.peerName+')';
+ var pc=$('peerchip');pc.textContent='';var dot=el('span','','dot '+(peerOk?'ok':(exp?'info':'bad')));pc.appendChild(dot);pc.appendChild(document.createTextNode(' other host: '+d.peerName+(peerOk?' answering':(exp?' offline (expected)':' NOT answering'))));
+ var bad=(status=='Failed'||status=='Aborted'||status=='Interrupted');
+ var nwarn=(st.Warnings||[]).filter(Boolean).length,skin=(status=='Done'&&nwarn>0)?'DoneWarn':status;
+ $('pill').textContent=(skin=='DoneWarn')?'Done with warnings':status;$('pill').className='pill s-'+skin;$('heromsg').textContent=st.Message||(status=='Idle'?'No cycle is running.':'');
+ document.body.className='st-'+skin;
+ var pctv=renderPhases(d,st,status);if(status=='Idle'&&!(st.Done||[]).length)pctv=0;
+ $('pct').textContent=pctv;$('ring').style.strokeDashoffset=(364.4*(1-pctv/100)).toFixed(1);
+ var tl=$('tiles');tl.textContent='';var t0=Date.parse(st.Started),t1=Date.parse(st.Updated);
+ var running=(status=='Running'||status=='Handoff'||status=='Hold');
+ tl.appendChild(tile('Elapsed',isNaN(t0)?'-':fmtDur((running?Date.now():(isNaN(t1)?Date.now():t1))-t0)));
+ tl.appendChild(tile('Steps done',String((st.Done||[]).length)));
+ tl.appendChild(tile('Phase',st.Phase||'-'));
+ tl.appendChild(tile('Run by',st.Executor||'-'));
+ tl.appendChild(tile('Warnings',String((st.Warnings||[]).length)));
+ tl.appendChild(tile('Last check',ck?(ck.Pending<0?'unreadable':ck.Pending+' missing'+critTxt(ck)):'none'));
+ kv($('kv'),[['Phase',st.Phase||'-'],['Run by',st.Executor||'-'],['Cycle id',st.Id||'-'],['Started',ago(st.Started)],['Updated',ago(st.Updated)],['Ended',st.Ended?ago(st.Ended):'-'],
+  ['Engine here',en.running?(en.mode+' since '+ago(en.since)):'idle'],['Last check',ck?(ck.When+': '+(ck.Pending<0?'could not read counts':ck.Pending+' missing'+critTxt(ck))):'none yet'],['Next check',String(d.settings.AutoCycle).toLowerCase()=='true'?(d.nextCheck?ago(d.nextCheck).replace(/\s*\(.*$/,''):'soon'):'automatic cycles are off'],['Service started',ago(d.svcStarted)]]);
+ var al=$('alerts');al.textContent='';
+ if(bad)al.appendChild(alertBox('bad','Stopped part way.','Services may still be drained, guests may be off and Veeam jobs may still be disabled. Read the log, then Resume, or Recover to send everything home.'));
+ var wl=(st.Warnings||[]);if(wl.length)al.appendChild(alertBox('warn',wl.length+' warning(s) this cycle.',wl.slice(0,3).join('  |  ')+(wl.length>3?'  (all of them are listed further down)':'')));
+ if(!peerOk&&exp)al.appendChild(alertBox('info','The other host is being patched.',d.peerName+' is expected to be offline while this host runs the cycle. Anything that needs it is paused until it comes back.'));
+ if(!peerOk&&!exp)al.appendChild(alertBox('bad','The other host is not answering.','Actions that hand work to '+d.peerName+' (Run cycle, Continue) are paused, and a stopped cycle that it owns cannot be resumed from here. Abort, Recover, Dry run and Check still work on this host.'));
+ if(peerOk&&pi.status&&pi.status!='Idle'&&pi.status!='Done'&&!same(st.Executor,d.self)&&!same(st.Executor,d.peerName))al.appendChild(alertBox('info','The other host reports '+pi.status+'.',''));
+ var c=$('ctl');c.textContent='';var why=$('why');why.textContent='';
+ var busyEng=en.running,selfExec=same(st.Executor,d.self),peerExec=same(st.Executor,d.peerName);
+ var busyState=(status=='Running'||status=='Handoff'||status=='Hold'||status=='Interrupted'||status=='Failed'||status=='Aborted');
+ var list=[
+  {l:'Dry run',a:'dryrun',c:'pri',ok:!busyEng,why:'the engine here is busy ('+en.mode+')'},
+  {l:'Check for patches',a:'check',ok:!busyEng,why:'the engine here is busy ('+en.mode+')'},
+  {l:'Run cycle now',a:'start',ok:!busyEng&&!busyState&&peerOk,why:busyEng?'the engine here is busy ('+en.mode+')':(busyState?'a cycle is in progress or needs attention ('+status+')':'the other host is not answering'),cf:'Start a full patch cycle now? This fails services over, shuts guests down and reboots both Hyper-V hosts in turn.'}];
+ if(bad||status=='Handoff'||status=='Hold')list.push({l:'Resume',a:'resume',c:'pri',ok:!busyEng&&(selfExec||(peerExec&&peerOk)),why:busyEng?'the engine here is busy':(peerExec?'the other host owns this cycle and is not answering':'this host does not own the cycle'),cf:'Resume from the last finished step?'});
+ list.push({l:'Abort',a:'abort',c:'dng',ok:busyEng||(peerExec&&peerOk&&(status=='Running'||status=='Handoff')),why:'nothing is running that this host can stop',cf:'Abort the running cycle? Nothing is rolled back.'});
+ list.push({l:'Recover',a:'recover',ok:!busyEng,why:'the engine here is busy ('+en.mode+')',cf:'Start guests, resume nodes, send services home and re-enable Veeam?'});
+ list.push({l:'Re-enable Veeam',a:'veeam',ok:!busyEng,why:'the engine here is busy ('+en.mode+')'});
+ if((st.Checkpoints||[]).length)list.push({l:'Remove checkpoints',a:'cpremove',ok:!busyEng,why:'the engine here is busy ('+en.mode+')',cf:'Delete the held checkpoints?'});
+ list.forEach(function(x){var b=el('button','',x.c||'');b.appendChild(el('span',ICON[x.a]||''));b.appendChild(document.createTextNode(x.l));if(!x.ok){b.disabled=true;b.title='Off because '+x.why;var li=el('li');li.appendChild(el('b',x.l));li.appendChild(document.createTextNode(' is off: '+x.why));why.appendChild(li)}b.onclick=function(){act(x.a,x.l,x.cf)};c.appendChild(b)});
+ $('hbtn').disabled=busyEng;$('mailtest').disabled=busyEng;
+ kv($('peerkv'),[['Name',d.peerName],['Answering',peerOk?'yes':(exp?'no (expected, being patched)':'NO'),peerOk?'s-Done':(exp?'s-Running':'s-Failed')],['Its engine',pi.engine||'idle'],['Its status',pi.status||'-'],['Starts cycles',d.starter]]);
+ renderMachines(d,st);renderTimeline(d,st);renderPlan(d,st);renderInteg(d,st);renderHealth(d);renderReports(d);renderHistory(d);
+ $('warns').textContent=(st.Warnings||[]).join('\n')||'none';
+ $('steps').textContent=(st.Done||[]).join('\n')||'-';$('cps').textContent=(st.Checkpoints||[]).join('\n')||'-';
+ if(!fieldsBuilt)buildFields(d.settings);sizeHdr()}
+function refresh(){api('/api/status').then(render).catch(function(){})}
+
+/* ---------------- wiring ---------------- */
+$('go').onclick=function(){api('/api/login','POST',{u:$('u').value,p:$('p').value}).then(function(r){if(r.ok){$('p').value='';$('lerr').textContent='';refresh();startTimers();pollLog()}else $('lerr').textContent=r.msg||'Failed'})};
+$('p').onkeydown=function(e){if(e.key=='Enter')$('go').onclick()};
+$('out').onclick=function(){api('/api/logout','POST').then(function(){fieldsBuilt=false;L.s=[];L.p=[];MS={};MP={};showLogin()}).catch(function(){})};
+$('logview').onclick=function(e){var v=e.target.getAttribute&&e.target.getAttribute('data-v');if(!v)return;L.view=v;setSeg('logview','data-v',v);L.dirty=true;renderLog()};
+$('loglvl').onclick=function(e){var v=e.target.getAttribute&&e.target.getAttribute('data-l');if(!v)return;L.lvl=v;setSeg('loglvl','data-l',v);L.dirty=true;renderLog()};
+$('logq').oninput=function(){L.dirty=true;renderLog()};
+$('lpause').onchange=function(){if(!$('lpause').checked)pollLog()};
+$('logmode').onclick=function(e){var v=e.target.getAttribute&&e.target.getAttribute('data-m');if(!v)return;L.mode=v;setSeg('logmode','data-m',v);$('livetools').style.display=v=='live'?'flex':'none';$('pasttools').style.display=v=='past'?'flex':'none';if(v=='past'){if(!$('pastfile').options.length)loadPastList();else{L.dirty=true;renderLog()}}else{L.dirty=true;renderLog();pollLog()}};
+$('pasthost').onchange=function(){L.arch=null;loadPastList()};
+$('pastload').onclick=loadPast;
+$('copylog').onclick=function(){copyText(logPlain(),'Log copied')};
+$('dllog').onclick=function(){var b=new Blob([logPlain()],{type:'text/plain'});var a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='gbc-log-'+new Date().toISOString().replace(/[:.]/g,'-')+'.txt';document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove()},500)};
+$('hbtn').onclick=function(){act('health','Reading health')};
+$('mailtest').onclick=function(){act('mailtest','Sending a test report')};
+$('save').onclick=function(){var o={};FIELDS.forEach(function(f){var v=$('f_'+f[0]).value;if(!(f[2]=='secret'&&v===''))o[f[0]]=v});api('/api/settings','POST',o).then(function(r){$('smsg').textContent=r.msg||'';toast(r.msg||'Saved','ok');fieldsBuilt=false;refresh()})};
+api('/api/status').then(function(d){render(d);startTimers();pollLog()}).catch(function(){});
+</script></body></html>
