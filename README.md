@@ -124,4 +124,6 @@ These catch syntax slips, not behaviour. Nothing here replaces a dry run on your
 
 ## Status and licence
 
-Provided as is, with no warranty. It patches production servers, fails clusters over and reboots machines; test it on a lab first. There is no licence file yet, so all rights are reserved until one is added.
+Provided as is, with no warranty. It patches production servers, fails clusters over and reboots machines; test it on a lab first.
+
+Released under the [MIT Licence](LICENSE).
